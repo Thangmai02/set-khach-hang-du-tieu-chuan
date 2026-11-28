@@ -1,0 +1,8 @@
+Cách dùng trên máy khác
+
+1. Copy cả thư mục GiaiDoanInbox. Không copy thư mục browser_data từ máy gửi, vì đó là phiên Facebook của máy ấy.
+2. Mở GiaiDoanInbox.exe. Lần đầu máy cần internet để tải trình duyệt của tool.
+3. Cửa sổ trình duyệt gốc mở ra. Đăng nhập Facebook bằng tay một lần trên cửa sổ đó. Tool không nhập mật khẩu và không nhập mã xác minh.
+4. Lần sau mở lại, phiên nằm trong thư mục browser_data cạnh file exe.
+5. Bấm một page, hoặc dán link Inbox vào ô Link page, rồi bấm chạy. Đổi page là đổi link trên cùng trình duyệt gốc này.
+6. API key Pancake nhập trên máy đang dùng. Key không nằm trong file gửi.

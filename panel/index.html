@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bàn làm việc</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #F5F7FC;
+      --paper: #ffffff;
+      --ink: #151B35;
+      --muted: #5c657a;
+      --line: #e3e8f2;
+      --accent: #366BFF;
+      --accent-2: #eef2ff;
+      --navy: #151B35;
+      --violet: #7545F8;
+      --warn: #b86a12;
+      --warn-bg: #fff4e8;
+      --ok: #1d6b45;
+      --bad: #c43636;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body { margin: 0; font: 14px/1.5 "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+    .app { display: grid; grid-template-columns: 232px 1fr; height: 100%; }
+    aside { background: var(--navy); color: #f4f6fb; padding: 22px 16px; display: flex; flex-direction: column; gap: 18px; }
+    .brand { font-size: 18px; font-weight: 680; letter-spacing: -0.03em; }
+    .brand-sub { color: #c9d5d0; font-size: 12px; margin-top: 2px; }
+    .nav-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #9fb0aa; margin: 8px 8px 6px; }
+    .nav { display: grid; gap: 4px; }
+    .nav button { text-align: left; background: transparent; color: #d7e2dd; border-radius: 8px; padding: 8px 10px; }
+    .nav button.on { background: #fffcf8; color: var(--ink); }
+    .nav button small { display: block; color: #8ea29b; font-size: 11px; }
+    .nav button.on small { color: var(--muted); }
+    .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .steps li { display: flex; gap: 8px; align-items: center; color: #b7c6c0; font-size: 13px; }
+    .steps li.on { color: white; }
+    .steps li.done { color: #b7e0c8; }
+    .steps span { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 1px solid #6d847c; font-size: 11px; }
+    .steps li.on span, .steps li.done span { background: #fffcf8; color: var(--accent); border-color: #fffcf8; }
+    .stage { min-width: 0; display: flex; flex-direction: column; }
+    header { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 16px 28px; background: var(--paper); border-bottom: 1px solid var(--line); }
+    h1 { font-size: 22px; line-height: 1.2; margin: 0; letter-spacing: -0.03em; }
+    #banner { margin: 2px 0 0; color: var(--muted); min-height: 1.3em; }
+    .status { border-radius: 999px; padding: 6px 12px; background: #f3efe8; white-space: nowrap; }
+    .status.login { background: var(--warn-bg); color: var(--warn); }
+    .status.ready { background: var(--accent-2); color: var(--ok); }
+    .chip { border: 1px solid var(--line); background: white; border-radius: 999px; padding: 6px 10px; }
+    .content { padding: 22px 28px 40px; overflow: auto; }
+    .gate { min-height: calc(100vh - 78px); display: grid; place-items: center; }
+    .card { width: min(560px, 100%); background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 28px; }
+    .card.wide { width: min(760px, 100%); }
+    .kicker { margin: 0 0 6px; color: var(--ok); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
+    .help { margin: 8px 0 16px; color: var(--muted); }
+    section { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+    h2 { margin: 0 0 4px; font-size: 16px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 180px; }
+    #loginUrl:empty { display: none; }
+    input, select { font: inherit; color: var(--ink); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+    .checks { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 12px 0; }
+    .checks label { flex-direction: row; align-items: center; min-width: 0; font-size: 13px; color: var(--ink); }
+    button { font: inherit; border: 0; background: var(--accent); color: white; border-radius: 8px; padding: 9px 14px; cursor: pointer; }
+    button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+    button:disabled { opacity: 0.45; cursor: default; }
+    .pages { display: grid; gap: 8px; margin-top: 14px; max-height: 320px; overflow: auto; }
+    .pages button.page { display: flex; justify-content: space-between; width: 100%; background: white; color: var(--ink); border: 1px solid var(--line); text-align: left; }
+    .pages button.page.on { border-color: var(--accent); background: var(--accent-2); }
+    .counts { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+    .pill { background: #f3efe8; border-radius: 999px; padding: 4px 10px; }
+    .success { color: var(--ok); } .error, .lech { color: var(--bad); } .not_found { color: var(--warn); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .wrap { max-height: 460px; overflow: auto; }
+    .msg { color: var(--muted); }
+    #customDates { display: none; gap: 10px; }
+    #customDates.show { display: flex; }
+    .hidden { display: none !important; }
+    @media (max-width: 860px) {
+      .app { grid-template-columns: 1fr; height: auto; }
+      aside { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div>
+        <div class="brand">Inbox Manager</div>
+        <div class="brand-sub">Giai đoạn Inbox</div>
+      </div>
+      <ol class="steps">
+        <li id="step1"><span>1</span> Kết nối Pancake</li>
+        <li id="step2"><span>2</span> Chọn Shop và Page</li>
+        <li id="step3"><span>3</span> Sẵn sàng lấy đơn</li>
+      </ol>
+      <div>
+        <div class="nav-label">Tool</div>
+        <div class="nav" id="moduleNav"></div>
+        <div class="nav">
+          <button type="button" disabled>Lịch sử chạy<small>Bước sau</small></button>
+          <button type="button" disabled>Cài đặt<small>Bước sau</small></button>
+        </div>
+        <div class="brand-sub">Phiên bản 0.1</div>
+      </div>
+    </aside>
+    <div class="stage">
+      <header>
+        <div>
+          <h1 id="title">Giai đoạn Inbox</h1>
+          <p id="banner">Kết nối Pancake, chọn Shop và Page. Chrome được kiểm tra riêng.</p>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" id="changePage" class="chip ghost hidden">Đổi page</button>
+          <div id="loginPill" class="status">Chưa mở</div>
+        </div>
+      </header>
+      <div class="content">
+        <div id="screenLogin" class="gate">
+          <div class="card">
+            <p class="kicker">Bước 1</p>
+            <h2>Đăng nhập via</h2>
+            <p class="help" id="metaStatus">Một cửa sổ Chrome chỉ để đăng nhập via. Cửa sổ này là các nút của tool. Đăng nhập xong thì chọn page và chạy.</p>
+            <p class="help" id="loginUrl"></p>
+            <div class="row">
+              <label>Trình duyệt
+                <select id="browserChoice"></select>
+              </label>
+            </div>
+            <div class="row" style="margin-top:16px;">
+              <button type="button" id="openMeta">Đăng nhập via</button>
+              <button type="button" id="closeMeta" class="ghost">Đóng cửa sổ</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="screenPages" class="gate hidden">
+          <div class="card wide">
+            <p class="kicker">Bước 2</p>
+            <h2>Chọn page sẽ chạy</h2>
+            <p class="help">Mọi tool phía sau dùng page này. Bấm một page để vào bàn làm việc.</p>
+            <button type="button" id="loadMetaPages">Tải page của via</button>
+            <div class="pages" id="pageCards"></div>
+            <select id="metaPages" class="hidden"></select>
+            <button type="button" id="useMeta" class="hidden">Chọn page này</button>
+          </div>
+        </div>
+
+        <div id="screenWork" class="hidden" data-module="lead-stage">
+          <section>
+            <h2>Kết nối</h2>
+            <p class="help">Ba kết nối độc lập. Pancake đã nối không có nghĩa Chrome đã đăng nhập, và ngược lại.</p>
+            <div class="counts" id="connPills"></div>
+            <p class="help" id="pancakeMsg"></p>
+            <p class="help" id="chromeMsg"></p>
+            <p class="help" id="metaApiMsg"></p>
+            <div class="row">
+              <label>API key Pancake
+                <input id="connectKey" type="password" autocomplete="off" placeholder="Nhập khóa mới, hoặc để trống nếu đã lưu" />
+              </label>
+              <button type="button" id="connectPancake">Kết nối Pancake</button>
+              <button type="button" id="reloadShops" class="ghost">Tải lại danh sách</button>
+            </div>
+          </section>
+          <section>
+            <h2>Lọc đơn trên Pancake</h2>
+            <p class="help">Chọn Shop, Page theo ID và khoảng thời gian. Bước này chỉ lấy đơn từ Pancake, chưa đổi giai đoạn trên Meta.</p>
+            <div class="row">
+              <label>Shop
+                <select id="shop"></select>
+              </label>
+              <label>Page
+                <select id="pancakePage"></select>
+              </label>
+              <label>Thời gian
+                <select id="range">
+                  <option value="all">Tất cả</option>
+                  <option value="6m">6 tháng</option>
+                  <option value="3m">3 tháng</option>
+                  <option value="1m" selected>1 tháng</option>
+                  <option value="7d">7 ngày</option>
+                  <option value="custom">Tùy chọn</option>
+                </select>
+              </label>
+              <div id="customDates">
+                <label>Từ ngày <input id="start" type="date" /></label>
+                <label>Đến ngày <input id="end" type="date" /></label>
+              </div>
+            </div>
+            <div class="checks" id="statuses"></div>
+            <p class="help" id="pageHint"></p>
+            <div class="pages" id="pageList"></div>
+            <div class="row">
+              <button type="button" id="savePage">Lưu Shop và Page</button>
+              <button type="button" id="openChrome" class="ghost">Mở Page trên Chrome</button>
+              <button type="button" id="preview">Lấy đơn và xem trước</button>
+            </div>
+          </section>
+
+          <section>
+            <h2>Danh sách chạy</h2>
+            <div class="counts" id="counts"></div>
+            <div class="row">
+              <label>Giai đoạn sẽ đặt
+                <select id="stage">
+                  <option>Đủ tiêu chuẩn</option>
+                  <option>Tiếp nhận</option>
+                  <option>Đã chuyển đổi</option>
+                </select>
+              </label>
+              <button type="button" id="run">Chạy dòng đã chọn</button>
+              <button type="button" id="retry" class="ghost">Chạy lại lỗi</button>
+              <button type="button" id="recheck" class="ghost">Kiểm tra lại</button>
+              <button type="button" id="export" class="ghost">Tải Excel</button>
+            </div>
+            <div class="wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" id="all" checked /></th>
+                    <th>Tên inbox</th>
+                    <th>Tên đơn</th>
+                    <th>SĐT</th>
+                    <th>Đơn</th>
+                    <th>Trạng thái đơn</th>
+                    <th>Kết quả</th>
+                    <th>Ghi chú</th>
+                  </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const FALLBACK_MODULES = [{ id: "lead-stage", name: "Giai đoạn Inbox", blurb: "Đặt giai đoạn khách trên Meta Inbox." }];
+    const STATUSES = [[1, "Đã xác nhận"], [0, "Mới"], [17, "Chờ xác nhận"], [2, "Đã gửi hàng"], [3, "Đã nhận"], [6, "Đã hủy"]];
+    const LABEL = { xem_truoc: "Xem trước", queued: "Chờ chạy", running: "Đang chạy", success: "Thành công", not_found: "Không thấy", error: "Lỗi", lech: "Lệch giai đoạn", bo_qua: "Bỏ qua" };
+    const TITLES = { login: "Đăng nhập via", pages: "Chọn page", work: "Giai đoạn Inbox" };
+    const statusBox = document.getElementById("statuses");
+    STATUSES.forEach(([id, name]) => {
+      const label = document.createElement("label");
+      label.innerHTML = `<input type="checkbox" value="${id}" ${id === 1 ? "checked" : ""} /> ${name}`;
+      statusBox.appendChild(label);
+    });
+    const banner = document.getElementById("banner");
+    let state = { running: false, busy: false, items: [], shops: [], login_state: "closed", modules: FALLBACK_MODULES };
+    let forcePages = false;
+    let activeModule = "lead-stage";
+    let pagesAsked = false;
+
+    function pad(n) { return String(n).padStart(2, "0"); }
+    function iso(date) { return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`; }
+    function dateRange() {
+      const mode = document.getElementById("range").value;
+      if (mode === "all") return { start_date: "", end_date: "" };
+      if (mode === "custom") return { start_date: document.getElementById("start").value, end_date: document.getElementById("end").value };
+      const end = new Date();
+      const start = new Date();
+      if (mode === "7d") start.setDate(start.getDate() - 6);
+      if (mode === "1m") start.setMonth(start.getMonth() - 1);
+      if (mode === "3m") start.setMonth(start.getMonth() - 3);
+      if (mode === "6m") start.setMonth(start.getMonth() - 6);
+      return { start_date: iso(start), end_date: iso(end) };
+    }
+    document.getElementById("range").addEventListener("change", () => {
+      document.getElementById("customDates").classList.toggle("show", document.getElementById("range").value === "custom");
+    });
+    function selectedStatuses() { return [...statusBox.querySelectorAll("input:checked")].map((el) => Number(el.value)); }
+    function selectedIds() { return [...document.querySelectorAll(".pick:checked")].map((el) => Number(el.value)); }
+    function say(text) { banner.textContent = text || ""; }
+    function escapeHtml(value) { return String(value || "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
+    async function api(path, body) {
+      const res = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
+      const data = await res.json();
+      if (!res.ok || data.ok === false) throw new Error(data.error || "Yêu cầu thất bại");
+      return data;
+    }
+    function screenOf() {
+      return "work";
+    }
+    function fillSelect(id, items, labelOf, valueOf, previous) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const signature = items.map(valueOf).join("|");
+      const keep = el.value || previous || "";
+      if (el.dataset.sig === signature) {
+        if (keep && [...el.options].some((opt) => opt.value === keep)) el.value = keep;
+        return;
+      }
+      el.innerHTML = "";
+      items.forEach((item) => {
+        const opt = document.createElement("option");
+        opt.value = valueOf(item);
+        opt.textContent = labelOf(item);
+        el.appendChild(opt);
+      });
+      if (keep) el.value = keep;
+      el.dataset.sig = signature;
+    }
+    function renderModules(screen) {
+      const modules = state.modules && state.modules.length ? state.modules : FALLBACK_MODULES;
+      const nav = document.getElementById("moduleNav");
+      const signature = modules.map((item) => item.id).join("|") + screen;
+      if (nav.dataset.sig === signature) return;
+      nav.innerHTML = modules.map((item) => {
+        const on = screen === "work" && item.id === activeModule;
+        return `<button type="button" class="${on ? "on" : ""}" data-module="${item.id}" ${screen === "work" ? "" : "disabled"}>${escapeHtml(item.name)}<small>${escapeHtml(item.blurb || "")}</small></button>`;
+      }).join("");
+      nav.dataset.sig = signature;
+      nav.querySelectorAll("button").forEach((btn) => {
+        btn.onclick = () => {
+          if (screenOf() !== "work") return;
+          activeModule = btn.dataset.module;
+          nav.dataset.sig = "";
+          render();
+        };
+      });
+    }
+    function renderPages(meta) {
+      const box = document.getElementById("pageCards");
+      const items = state.via_pages || [];
+      const signature = items.map((item) => item.id).join("|");
+      if (box.dataset.sig !== signature) {
+        box.innerHTML = items.map((item) => `<button type="button" class="page" data-id="${escapeHtml(item.id)}"><span>${escapeHtml(item.name)}</span><span>Chọn</span></button>`).join("");
+        box.dataset.sig = signature;
+        box.querySelectorAll("button.page").forEach((btn) => {
+          btn.onclick = () => choosePage(btn.dataset.id, btn.querySelector("span").textContent);
+        });
+      }
+      box.querySelectorAll("button.page").forEach((btn) => btn.classList.toggle("on", btn.dataset.id === meta.page_id));
+    }
+    function render() {
+      const meta = state.meta_page || {};
+      const login = state.login_state || "closed";
+      const screen = screenOf();
+      const connections = state.connections || {};
+      const pancake = connections.pancake || { status: "disconnected", label: "Chưa kết nối", message: "" };
+      const chrome = connections.chrome || { status: "disconnected", label: "Chưa kết nối", message: "" };
+      const metaApi = connections.meta_api || { status: "not_granted", label: "Chưa cấp quyền", message: "" };
+      const pill = document.getElementById("loginPill");
+      pill.className = "status " + (state.ready_for_orders ? "ready" : "");
+      pill.textContent = state.ready_for_orders ? "Sẵn sàng lấy đơn" : "Chưa sẵn sàng";
+      document.getElementById("connPills").innerHTML = [
+        ["Pancake", pancake],
+        ["Chrome", chrome],
+        ["Meta API", metaApi],
+      ].map(([name, item]) => `<span class="pill">${name}: ${escapeHtml(item.label || item.status)}</span>`).join("");
+      document.getElementById("pancakeMsg").textContent = pancake.message || "";
+      document.getElementById("chromeMsg").textContent = chrome.message || "";
+      document.getElementById("metaApiMsg").textContent = metaApi.message || "";
+      document.getElementById("title").textContent = screen === "work" && meta.name ? meta.name : TITLES[screen];
+      document.getElementById("loginUrl").textContent = state.current_url ? "Đang mở: " + state.current_url : "";
+      const metaStatus = document.getElementById("metaStatus");
+      metaStatus.style.color = state.last_error && screen === "login" ? "var(--bad)" : "";
+      metaStatus.textContent = state.progress
+        ? state.progress
+        : state.last_error && screen !== "work"
+          ? state.last_error
+            : login === "login"
+            ? "Chrome đang chờ bạn đăng nhập hoặc nhập mã. Cửa sổ này chỉ để bấm, đừng tắt Chrome."
+            : "Bấm nút bên dưới. Chrome mở riêng để đăng nhập via.";
+      const saved = state.settings || {};
+      document.getElementById("step1").className = pancake.status === "connected" || pancake.status === "no_pages" || pancake.status === "empty" ? "done" : "on";
+      document.getElementById("step2").className = saved.page_id ? "done" : (pancake.status === "connected" ? "on" : "");
+      document.getElementById("step3").className = state.ready_for_orders ? "on" : "";
+      const hint = document.getElementById("pageHint");
+      hint.textContent = saved.page_id
+        ? `Đang lưu Shop ${saved.shop_name || saved.shop_id} · Page ${saved.page_name || ""} (${saved.page_id}). Chrome: ${chrome.label || chrome.status}.`
+        : "Chưa lưu Page. Chọn Shop và Page theo ID, rồi bấm Lưu.";
+      document.getElementById("screenLogin").classList.toggle("hidden", screen !== "login");
+      document.getElementById("screenPages").classList.toggle("hidden", screen !== "pages");
+      document.getElementById("screenWork").classList.toggle("hidden", screen !== "work" || activeModule !== "lead-stage");
+      document.getElementById("changePage").classList.toggle("hidden", screen !== "work");
+      if (screen === "pages" && !(state.via_pages || []).length && !state.busy && !pagesAsked) {
+        pagesAsked = true;
+        api("/api/meta/pages").then(() => say("Đang đọc page của via...")).catch((err) => say(err.message));
+      }
+      if (screen === "login") pagesAsked = false;
+      renderModules(screen);
+      renderPages(meta);
+      fillSelect("metaPages", state.via_pages || [], (p) => p.name, (p) => p.id, meta.page_id);
+      fillSelect("browserChoice", state.browsers || [], (b) => b.name, (b) => b.id, state.browser_id);
+      const shops = state.shops || [];
+      fillSelect("shop", shops, (s) => `${s.name} · ${s.id}`, (s) => s.id, state.settings && state.settings.shop_id);
+      const shop = shops.find((s) => s.id === document.getElementById("shop").value) || shops[0];
+      const pages = shop ? shop.pages : [];
+      fillSelect("pancakePage", pages, (p) => `${p.name} · ${p.id}`, (p) => p.id, state.settings && state.settings.page_id);
+      renderPageChoices(shop, pages, saved.page_id);
+      if (!shops.length) document.getElementById("pageHint").textContent = "Bấm Kết nối Pancake để hiện Page. Danh sách hiện bên dưới ô Shop.";
+      else if (!pages.length && shop) document.getElementById("pageHint").textContent = "Shop này không có Page Facebook. Chọn Shop khác hoặc gắn Page trên Pancake rồi tải lại.";
+      const counts = state.counts || {};
+      document.getElementById("counts").innerHTML = Object.entries(counts).map(([key, n]) => `<span class="pill ${key}">${LABEL[key] || key}: ${n}</span>`).join("")
+        + (state.running ? `<span class="pill">Đang chạy ${state.progress || ""}</span>` : "");
+      const wrap = document.querySelector(".wrap");
+      const top = wrap.scrollTop;
+      const checked = new Set(selectedIds());
+      document.getElementById("rows").innerHTML = (state.items || []).map((item) => {
+        const on = checked.size === 0 || checked.has(item.id);
+        return `<tr>
+          <td><input class="pick" type="checkbox" value="${item.id}" ${on && item.ten ? "checked" : ""} ${item.ten ? "" : "disabled"} /></td>
+          <td>${escapeHtml(item.ten)}</td><td>${escapeHtml(item.ten_don)}</td><td>${escapeHtml(item.phone)}</td>
+          <td>${escapeHtml(item.order_id)}</td><td>${escapeHtml(item.order_status)}</td>
+          <td class="${item.status}">${LABEL[item.status] || item.status}${item.checked_stage ? " · " + escapeHtml(item.checked_stage) : ""}</td>
+          <td class="msg">${escapeHtml(item.message || item.note)}</td></tr>`;
+      }).join("");
+      wrap.scrollTop = top;
+      document.querySelectorAll("button").forEach((btn) => {
+        if (btn.classList.contains("page") || btn.dataset.module) return;
+        btn.disabled = !!(state.busy || state.running) && btn.id !== "export";
+      });
+      if (state.last_error && screen === "work") say(state.last_error);
+    }
+    function renderPageChoices(shop, pages, savedId) {
+      const box = document.getElementById("pageList");
+      if (!box) return;
+      const signature = (shop ? shop.id : "") + "|" + pages.map((page) => page.id).join("|") + "|" + (savedId || "");
+      if (box.dataset.sig === signature) return;
+      box.dataset.sig = signature;
+      if (!pages.length) {
+        box.innerHTML = "";
+        return;
+      }
+      box.innerHTML = pages.map((page) => `<button type="button" class="page${page.id === savedId ? " on" : ""}" data-shop="${escapeHtml(shop.id)}" data-id="${escapeHtml(page.id)}"><span>${escapeHtml(page.name)}</span><span>${escapeHtml(page.id)}</span></button>`).join("");
+      box.querySelectorAll("button.page").forEach((btn) => {
+        btn.onclick = () => saveChosenPage(btn.dataset.shop, btn.dataset.id);
+      });
+    }
+    async function saveChosenPage(shopId, pageId) {
+      try {
+        document.getElementById("shop").value = shopId;
+        document.getElementById("pancakePage").value = pageId;
+        await api("/api/pancake/select", { shop_id: shopId, page_id: pageId });
+        say("Đã chọn Page. Có thể lấy đơn.");
+        document.getElementById("pageList").dataset.sig = "";
+        await refresh();
+      } catch (err) { say(err.message); }
+    }
+    async function refresh() { state = await api("/api/state"); render(); }
+    async function choosePage(id, name) {
+      try {
+        await api("/api/meta/use", { page_id: id, name });
+        forcePages = false;
+        say("Đang mở page đã chọn...");
+        setTimeout(() => refresh(), 1200);
+      } catch (err) { say(err.message); }
+    }
+    document.getElementById("browserChoice").addEventListener("change", async (event) => {
+      try {
+        await api("/api/browser", { id: event.target.value });
+        say("Đã chọn trình duyệt. Bấm Mở cửa sổ đăng nhập.");
+      } catch (err) { say(err.message); refresh(); }
+    });
+    document.getElementById("shop").addEventListener("change", () => {
+      document.getElementById("pancakePage").dataset.sig = "";
+      document.getElementById("pageList").dataset.sig = "";
+      render();
+    });
+    document.getElementById("all").addEventListener("change", (event) => { document.querySelectorAll(".pick").forEach((el) => { el.checked = event.target.checked; }); });
+    document.getElementById("changePage").onclick = () => { forcePages = true; render(); };
+    document.getElementById("openMeta").onclick = async () => {
+      try {
+        await api("/api/meta/open");
+        say("Chrome đã mở. Đăng nhập hoặc nhập mã trên Chrome. Bảng này đứng yên.");
+        for (let i = 0; i < 40; i += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          state = await api("/api/state");
+          render();
+          if (!state.busy) break;
+        }
+        if (state.last_error) say(state.last_error);
+        else if (state.login_state === "ready") say("Via đã đăng nhập. Chọn page rồi chạy.");
+        else if (state.browser_open) say("Đang chờ bạn trên Chrome. Nhập mã nếu Facebook hỏi.");
+      } catch (err) { say(err.message); }
+    };
+    document.getElementById("loadMetaPages").onclick = async () => {
+      try { await api("/api/meta/pages"); say("Đang đọc page của via..."); setTimeout(() => refresh(), 1500); }
+      catch (err) { say(err.message); }
+    };
+    document.getElementById("useMeta").onclick = async () => {
+      const page = document.getElementById("metaPages");
+      if (!page.value) { say("Hãy tải page của via trước."); return; }
+      await choosePage(page.value, page.selectedOptions[0] ? page.selectedOptions[0].textContent : page.value);
+    };
+    document.getElementById("closeMeta").onclick = async () => { try { await api("/api/meta/close"); say("Đã đóng cửa sổ đăng nhập."); await refresh(); } catch (err) { say(err.message); } };
+    async function connectPancake() {
+      try {
+        const data = await api("/api/pancake/pages", {
+          api_key: document.getElementById("connectKey").value,
+          shop_id: document.getElementById("shop").value
+        });
+        state.shops = data.shops || [];
+        document.getElementById("shop").dataset.sig = "";
+        document.getElementById("pancakePage").dataset.sig = "";
+        document.getElementById("connectKey").value = "";
+        await refresh();
+        const count = (data.shops || []).length;
+        say(count ? `Pancake trả ${count} shop. Hãy chọn Page theo ID rồi lưu.` : "Pancake không trả Shop nào.");
+      } catch (err) { say(err.message); await refresh(); }
+    }
+    document.getElementById("connectPancake").onclick = connectPancake;
+    document.getElementById("reloadShops").onclick = connectPancake;
+    document.getElementById("savePage").onclick = async () => {
+      try {
+        const page = document.getElementById("pancakePage");
+        if (!page.value) { say("Shop này chưa có Page để lưu."); return; }
+        await api("/api/pancake/select", { shop_id: document.getElementById("shop").value, page_id: page.value });
+        say("Đã lưu Shop và Page theo ID. Chrome vẫn chưa được xác minh.");
+        await refresh();
+      } catch (err) { say(err.message); }
+    };
+    document.getElementById("openChrome").onclick = async () => {
+      try {
+        const page = document.getElementById("pancakePage");
+        const data = await api("/api/chrome/open", { page_id: page.value });
+        say(data.chrome && data.chrome.message ? data.chrome.message : "Đã mở Chrome. Chưa xác minh tab.");
+        await refresh();
+      } catch (err) { say(err.message); await refresh(); }
+    };
+    document.getElementById("preview").onclick = async () => {
+      try {
+        const page = document.getElementById("pancakePage");
+        if (!page.value) { say("Hãy tải page Pancake và chọn page."); return; }
+        const data = await api("/api/preview", {
+          shop_id: document.getElementById("shop").value,
+          api_key: document.getElementById("connectKey").value,
+          page_id: page.value,
+          page_name: page.selectedOptions[0] ? page.selectedOptions[0].textContent : "",
+          giai_doan: document.getElementById("stage").value,
+          ...dateRange(),
+          statuses: selectedStatuses()
+        });
+        say(`Xem trước ${data.total} tên. Chưa đổi giai đoạn trên Meta.`);
+        await refresh();
+      } catch (err) { say(err.message); }
+    };
+    async function run(mode) {
+      try {
+        const ids = selectedIds();
+        if (!ids.length) { say("Chưa chọn dòng nào."); return; }
+        await api("/api/run", { mode, ids, giai_doan: document.getElementById("stage").value });
+        say(mode === "recheck" ? "Đang kiểm tra, không đổi giai đoạn." : "Đang chạy trên page đã chọn.");
+        await refresh();
+      } catch (err) { say(err.message); }
+    }
+    document.getElementById("run").onclick = () => run("set");
+    document.getElementById("recheck").onclick = () => run("recheck");
+    document.getElementById("retry").onclick = async () => {
+      try { await api("/api/retry", { giai_doan: document.getElementById("stage").value }); say("Đang chạy lại các dòng lỗi."); await refresh(); }
+      catch (err) { say(err.message); }
+    };
+    document.getElementById("export").onclick = () => { window.location = "/api/export.xlsx"; };
+    refresh().catch((err) => say(err.message));
+    setInterval(() => refresh().catch(() => {}), 2000);
+  </script>
+</body>
+</html>

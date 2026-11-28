@@ -1,0 +1,13 @@
+browser_data/
+browser_data_slots/
+logs/
+dist/
+build/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+*.xlsx
+*.zip
+data/
