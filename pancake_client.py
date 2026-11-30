@@ -112,6 +112,11 @@ def list_shops(api_key: str) -> list[dict]:
         raise PancakeError(str(exc), "bad_response") from exc
 
 
+def _order_name(order: dict) -> str:
+    customer = order.get("customer") if isinstance(order.get("customer"), dict) else {}
+    return str((customer or {}).get("name") or "").strip() or str(order.get("bill_full_name") or "").strip()
+
+
 def fetch_orders(
     shop_id: str,
     api_key: str,
@@ -119,11 +124,11 @@ def fetch_orders(
     start_date: str = "",
     end_date: str = "",
     page_id: str = "",
-    on_progress: Callable[[int, int, int], None] | None = None,
+    on_progress: Callable[..., None] | None = None,
 ) -> list[dict]:
     """Lấy đơn, lọc page trên máy, gộp trùng tên (giữ đơn mới nhất).
 
-    on_progress(trang hiện tại, tổng trang, số đơn đã tải).
+    on_progress(trang hiện tại, tổng trang, số đơn đã tải, số khách của page).
     """
     shop_id = shop_id.strip()
     api_key = api_key.strip()
@@ -135,8 +140,20 @@ def fetch_orders(
 
     time_range = _unix_range(start_date, end_date)
     collected: list[dict] = []
+    names: set[str] = set()
     page_number = 1
     total_pages = 1
+
+    def _note_customers(orders: list) -> None:
+        for order in orders:
+            if not isinstance(order, dict):
+                continue
+            if page_id and str(order.get("page_id") or "") != page_id:
+                continue
+            ten = _order_name(order)
+            if ten:
+                names.add(" ".join(ten.casefold().split()))
+
     while page_number <= total_pages and page_number <= 30:
         params: dict[str, str] = {
             "api_key": api_key,
@@ -149,7 +166,7 @@ def fetch_orders(
             params["startDateTime"] = str(time_range[0])
             params["endDateTime"] = str(time_range[1])
         if on_progress and page_number == 1 and not collected:
-            on_progress(0, max(total_pages, 1), 0)
+            on_progress(0, max(total_pages, 1), 0, 0)
         query = urllib.parse.urlencode(params)
         for status in statuses:
             query += f"&filter_status[]={int(status)}"
@@ -158,19 +175,18 @@ def fetch_orders(
         if not isinstance(rows, list):
             raise PancakeError("Pancake không trả danh sách đơn.")
         collected.extend(rows)
+        _note_customers(rows)
         total_pages = int(payload.get("total_pages") or 1)
         if on_progress:
-            on_progress(page_number, max(total_pages, 1), len(collected))
+            on_progress(page_number, max(total_pages, 1), len(collected), len(names))
         page_number += 1
 
     grouped: dict[str, dict] = {}
     for order in collected:
         if page_id and str(order.get("page_id") or "") != page_id:
             continue
-        customer = order.get("customer") if isinstance(order.get("customer"), dict) else {}
-        ten_inbox = str((customer or {}).get("name") or "").strip()
+        ten = _order_name(order)
         ten_don = str(order.get("bill_full_name") or "").strip()
-        ten = ten_inbox or ten_don
         status_code = order.get("status")
         try:
             status_label = ORDER_STATUSES.get(int(status_code), str(order.get("status_name") or status_code))

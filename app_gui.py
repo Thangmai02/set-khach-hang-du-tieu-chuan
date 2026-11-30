@@ -735,15 +735,15 @@ class InboxApp(tk.Tk):
             store.save_settings(shop_id, key)
             rows = fetch_orders(
                 shop_id, key, statuses, start_date, end_date, page_id,
-                on_progress=lambda page, pages, count: self._report_load(
-                    "pancake", page, pages, count
+                on_progress=lambda page, pages, count, customers=0: self._report_load(
+                    "pancake", page, pages, count, customers
                 ),
             )
             named = [row for row in rows if row["ten"]]
             skipped = len(rows) - len(named)
             if not named:
-                print("Không có tên để ghi Excel.")
-                self._status.set("Không có tên")
+                print(f"Tải xong {len(rows)} dòng nhưng không có tên khách của page này.")
+                self._status.set("Tải xong nhưng không có tên khách của page này.")
                 self.after(0, lambda: self._busy(False))
                 return
             if run_after:
@@ -758,10 +758,11 @@ class InboxApp(tk.Tk):
                 self._status.set("Đang chạy")
                 self._execute(path, page_id)
                 return
+            self._status.set(f"Đã có {len(named)} khách. Chọn nơi lưu file.")
             self.after(0, lambda: self._save_names(named, stage, skipped))
         except PancakeError as exc:
             print(str(exc))
-            self._status.set("Lỗi Pancake")
+            self._status.set(str(exc))
             self.after(0, lambda: self._busy(False))
         except Exception as exc:  # noqa: BLE001
             print(f"Lỗi: {exc}")
@@ -806,10 +807,13 @@ class InboxApp(tk.Tk):
             return
         self._write_sheet(Path(chosen), rows, stage)
         self._excel.set(chosen)
-        self._log_queue.put(f"Đã lưu {len(rows)} tên vào: {chosen}\n")
+        self._log_queue.put(f"File có {len(rows)} khách: {chosen}\n")
         if skipped:
             self._log_queue.put(f"Bỏ qua {skipped} đơn không có tên.\n")
-        self._status.set(f"Đã lấy {len(rows)} tên")
+        show = getattr(self, "_show_saved_count", None)
+        if show is not None:
+            show(len(rows), Path(chosen).name)
+        self._status.set(f"File có {len(rows)} khách")
         self._busy(False)
 
     def _run(self, excel: Path, page_id: str) -> None:
@@ -983,6 +987,10 @@ class InboxApp(tk.Tk):
                 excel,
                 on_progress=lambda done, total: self._report_load("excel", done, total, done),
             )
+            chosen_stage = self._stage.get().strip()
+            if chosen_stage:
+                for item in customers:
+                    item.giai_doan = chosen_stage
             stopped_at = 0
             total = len(customers)
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")

@@ -136,6 +136,12 @@ def _pages_from_document(tab: Page) -> list[dict]:
 
 def _installed_chrome() -> bool:
     """Google Chrome đã cài trên máy. Hồ sơ vẫn là browser_data của tool."""
+    if sys.platform == "darwin":
+        candidates = (
+            Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+            Path.home() / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        )
+        return any(path.is_file() for path in candidates)
     roots = (
         os.environ.get("PROGRAMFILES", ""),
         os.environ.get("PROGRAMFILES(X86)", ""),

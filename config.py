@@ -5,9 +5,14 @@ from pathlib import Path
 
 
 def _app_dir() -> Path:
-    """Thư mục tool. Bản exe dùng thư mục chứa file exe để giữ phiên đăng nhập."""
+    """Thư mục tool. Bản đóng gói giữ phiên đăng nhập cạnh file chạy."""
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
+        exe = Path(sys.executable).resolve()
+        if sys.platform == "darwin" and exe.parent.name == "MacOS":
+            bundle = exe.parent.parent.parent
+            if bundle.suffix == ".app":
+                return bundle.parent
+        return exe.parent
     return Path(__file__).resolve().parent
 
 

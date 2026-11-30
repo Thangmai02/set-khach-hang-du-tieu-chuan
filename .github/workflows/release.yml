@@ -1,0 +1,82 @@
+name: Dong goi
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Cai thu vien
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Dong exe
+        run: python build_release.py
+      - name: Nen ban Windows
+        shell: pwsh
+        run: tar -a -c -f GiaiDoanInbox-Windows.zip -C dist GiaiDoanInbox
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: GiaiDoanInbox-Windows.zip
+
+  mac-m:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Cai thu vien
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Dong app chip M
+        run: python build_release.py
+      - name: Kiem tra chip
+        run: file dist/GiaiDoanInbox.app/Contents/MacOS/GiaiDoanInbox
+      - name: Nen ban chip M
+        run: |
+          mkdir -p release/GiaiDoanInbox-Mac
+          ditto dist/GiaiDoanInbox.app release/GiaiDoanInbox-Mac/GiaiDoanInbox.app
+          cp Cach-dung-mac.txt release/GiaiDoanInbox-Mac/Cach-dung.txt
+          ditto -c -k --keepParent release/GiaiDoanInbox-Mac GiaiDoanInbox-Mac-M.zip
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: GiaiDoanInbox-Mac-M.zip
+
+  mac-intel:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python Intel qua Rosetta
+        run: |
+          softwareupdate --install-rosetta --agree-to-license || true
+          curl -fsSL -o /tmp/python.pkg https://www.python.org/ftp/python/3.13.3/python-3.13.3-macos11.pkg
+          sudo installer -pkg /tmp/python.pkg -target /
+          PY=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3
+          arch -x86_64 "$PY" -c "import platform; assert platform.machine() == 'x86_64', platform.machine()"
+          arch -x86_64 "$PY" -m pip install -r requirements.txt pyinstaller
+          echo "PY=$PY" >> "$GITHUB_ENV"
+      - name: Dong app chip Intel
+        run: arch -x86_64 "$PY" build_release.py
+      - name: Kiem tra chip
+        run: file dist/GiaiDoanInbox.app/Contents/MacOS/GiaiDoanInbox
+      - name: Nen ban chip Intel
+        run: |
+          mkdir -p release/GiaiDoanInbox-Mac
+          ditto dist/GiaiDoanInbox.app release/GiaiDoanInbox-Mac/GiaiDoanInbox.app
+          cp Cach-dung-mac.txt release/GiaiDoanInbox-Mac/Cach-dung.txt
+          ditto -c -k --keepParent release/GiaiDoanInbox-Mac GiaiDoanInbox-Mac-Intel.zip
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: GiaiDoanInbox-Mac-Intel.zip

@@ -285,11 +285,56 @@ QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
     border-right: 4px solid transparent;
     border-top: 6px solid #FFFFFF;
 }
+QDateEdit {
+    padding-right: 28px;
+}
 QDateEdit::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
     background-color: #4C5BFF;
     border: none;
     border-left: 1px solid #8D97FF;
-    width: 20px;
+    width: 22px;
+}
+QDateEdit::down-arrow {
+    image: none;
+    width: 0px;
+    height: 0px;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 6px solid #FFFFFF;
+}
+QCalendarWidget QWidget {
+    alternate-background-color: #1C2438;
+    color: #E7EDFF;
+}
+QCalendarWidget QWidget#qt_calendar_navigationbar {
+    background-color: #243049;
+}
+QCalendarWidget QToolButton {
+    color: #E7EDFF;
+    background-color: transparent;
+    padding: 2px 6px;
+    min-height: 0px;
+}
+QCalendarWidget QTableView {
+    padding: 0px;
+    min-height: 0px;
+    background-color: #1C2438;
+    selection-background-color: #4C5BFF;
+    selection-color: #FFFFFF;
+    outline: none;
+}
+QCalendarWidget QTableView::item {
+    padding: 0px;
+    min-height: 0px;
+}
+QCalendarWidget QHeaderView::section {
+    padding: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    background-color: #243049;
+    color: #C9D4EE;
 }
 QListWidget {
     background-color: #1C2438;

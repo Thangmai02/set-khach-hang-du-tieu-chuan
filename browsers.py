@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from config import DATA_DIR, USER_DATA_DIR
@@ -17,41 +18,47 @@ def _exists(path: Path) -> bool:
     return path.is_file()
 
 
-def installed_browsers() -> list[dict]:
-    """Chrome và Edge đang cài trên Windows, cộng Chrome đi kèm tool."""
+def _chrome_candidates() -> list[Path]:
+    if sys.platform == "darwin":
+        home = Path.home()
+        return [
+            Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+            home / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        ]
     program = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
     program_x86 = Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"))
     local = Path(os.environ.get("LOCALAPPDATA", ""))
-    browsers = [{"id": "bundled", "name": "Chrome của tool"}]
-    chrome_paths = [
+    return [
         program / "Google" / "Chrome" / "Application" / "chrome.exe",
         program_x86 / "Google" / "Chrome" / "Application" / "chrome.exe",
         local / "Google" / "Chrome" / "Application" / "chrome.exe",
     ]
-    edge_paths = [
+
+
+def _edge_candidates() -> list[Path]:
+    if sys.platform == "darwin":
+        return [Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")]
+    program = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
+    program_x86 = Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"))
+    return [
         program / "Microsoft" / "Edge" / "Application" / "msedge.exe",
         program_x86 / "Microsoft" / "Edge" / "Application" / "msedge.exe",
     ]
-    if any(_exists(path) for path in chrome_paths):
+
+
+def installed_browsers() -> list[dict]:
+    """Chrome và Edge đang cài trên máy, cộng Chrome đi kèm tool."""
+    browsers = [{"id": "bundled", "name": "Chrome của tool"}]
+    if any(_exists(path) for path in _chrome_candidates()):
         browsers.append({"id": "chrome", "name": "Google Chrome"})
-    if any(_exists(path) for path in edge_paths):
+    if any(_exists(path) for path in _edge_candidates()):
         browsers.append({"id": "msedge", "name": "Microsoft Edge"})
     return browsers
 
 
 def desktop_app_exe() -> Path | None:
     """Chrome hoặc Edge để mở cửa sổ app. Không dùng hồ sơ via."""
-    program = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
-    program_x86 = Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"))
-    local = Path(os.environ.get("LOCALAPPDATA", ""))
-    candidates = [
-        program / "Google" / "Chrome" / "Application" / "chrome.exe",
-        program_x86 / "Google" / "Chrome" / "Application" / "chrome.exe",
-        local / "Google" / "Chrome" / "Application" / "chrome.exe",
-        program / "Microsoft" / "Edge" / "Application" / "msedge.exe",
-        program_x86 / "Microsoft" / "Edge" / "Application" / "msedge.exe",
-    ]
-    for path in candidates:
+    for path in [*_chrome_candidates(), *_edge_candidates()]:
         if path.is_file():
             return path
     return None
@@ -198,6 +205,8 @@ def profile_dir(browser_id: str) -> Path:
 
 
 def _chrome_user_data() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Google" / "Chrome"
     local = Path(os.environ.get("LOCALAPPDATA", ""))
     return local / "Google" / "Chrome" / "User Data"
 
@@ -208,7 +217,9 @@ def _copy_file(src: Path, dst: Path, required: bool) -> None:
         shutil.copy2(src, dst)
         return
     except PermissionError:
-        if _copy_shared(src, dst) or _copy_backup(src, dst) or _copy_with_esentutl(src, dst):
+        if sys.platform == "win32" and (
+            _copy_shared(src, dst) or _copy_backup(src, dst) or _copy_with_esentutl(src, dst)
+        ):
             return
     if required:
         raise RuntimeError(

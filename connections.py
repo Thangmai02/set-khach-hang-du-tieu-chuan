@@ -153,15 +153,23 @@ def inbox_url_for(page_id: str) -> str:
 
 def chrome_executable() -> Path | None:
     import os
+    import sys
 
-    program = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
-    program_x86 = Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"))
-    local = Path(os.environ.get("LOCALAPPDATA", ""))
-    for path in (
-        program / "Google" / "Chrome" / "Application" / "chrome.exe",
-        program_x86 / "Google" / "Chrome" / "Application" / "chrome.exe",
-        local / "Google" / "Chrome" / "Application" / "chrome.exe",
-    ):
+    if sys.platform == "darwin":
+        candidates = (
+            Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+            Path.home() / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        )
+    else:
+        program = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
+        program_x86 = Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"))
+        local = Path(os.environ.get("LOCALAPPDATA", ""))
+        candidates = (
+            program / "Google" / "Chrome" / "Application" / "chrome.exe",
+            program_x86 / "Google" / "Chrome" / "Application" / "chrome.exe",
+            local / "Google" / "Chrome" / "Application" / "chrome.exe",
+        )
+    for path in candidates:
         if path.is_file():
             return path
     return None

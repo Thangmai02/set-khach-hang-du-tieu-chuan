@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import math
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
+    QCalendarWidget,
     QCheckBox,
     QComboBox,
     QDateEdit,
@@ -58,6 +60,7 @@ from app_gui import (
     RANGES,
     STAGES,
     _page_id_from_link,
+    _range_dates,
     _saved_account_label,
     read_customers,
 )
@@ -91,7 +94,82 @@ def _read_theme() -> str:
     return "dark" if mode == "dark" else "light"
 
 
+def _collect_browser_pids(rows: list[tuple[int, int, str]], root: str) -> set[int]:
+    children: dict[int, list[int]] = {}
+    seeds: set[int] = set()
+    folded_root = root.casefold()
+    for pid, parent, command in rows:
+        folded = command.casefold()
+        children.setdefault(parent, []).append(pid)
+        if "browser_data" in folded and folded_root in folded:
+            seeds.add(pid)
+    seen = set(seeds)
+    stack = list(seeds)
+    while stack:
+        current = stack.pop()
+        for child in children.get(current, []):
+            if child not in seen:
+                seen.add(child)
+                stack.append(child)
+    return seen
+
+
+def _darwin_browser_pids() -> set[int]:
+    import subprocess
+
+    result = subprocess.run(
+        ["ps", "-ax", "-o", "pid=,ppid=,command="],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    rows: list[tuple[int, int, str]] = []
+    for line in result.stdout.splitlines():
+        parts = line.strip().split(None, 2)
+        if len(parts) < 3 or not parts[0].isdigit():
+            continue
+        parent = int(parts[1]) if parts[1].isdigit() else 0
+        rows.append((int(parts[0]), parent, parts[2]))
+    return _collect_browser_pids(rows, str(USER_DATA_DIR.resolve().parent))
+
+
+def _set_tool_chrome_darwin(show: bool, still=None) -> int:
+    import subprocess
+
+    pids = _darwin_browser_pids()
+    if not pids:
+        return 0
+    if still is not None and not still():
+        return 0
+    visible = "true" if show else "false"
+    pid_list = ", ".join(str(pid) for pid in sorted(pids))
+    script = (
+        'tell application "System Events"\n'
+        "set changed to 0\n"
+        "repeat with proc in (every process whose background only is false)\n"
+        "try\n"
+        f"if unix id of proc is in {{{pid_list}}} then\n"
+        f"set visible of proc to {visible}\n"
+        + ("set frontmost of proc to true\n" if show else "")
+        + "set changed to changed + 1\n"
+        "end if\n"
+        "end try\n"
+        "end repeat\n"
+        "return changed\n"
+        "end tell"
+    )
+    result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        return 0
+    try:
+        return int(result.stdout.strip() or "0")
+    except ValueError:
+        return 0
+
+
 def _tool_browser_pids() -> set[int]:
+    if sys.platform == "darwin":
+        return _darwin_browser_pids()
     import subprocess
 
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -106,31 +184,23 @@ def _tool_browser_pids() -> set[int]:
         text=True,
         creationflags=flags,
     )
-    children: dict[int, list[int]] = {}
-    seeds: set[int] = set()
+    rows: list[tuple[int, int, str]] = []
     for line in result.stdout.splitlines():
         parts = line.split("|", 2)
         if len(parts) < 3 or not parts[0].isdigit():
             continue
         pid = int(parts[0])
         parent = int(parts[1]) if parts[1].isdigit() else 0
-        command = parts[2].casefold()
-        children.setdefault(parent, []).append(pid)
-        if "meta-lead-stage" in command and "browser_data" in command:
-            seeds.add(pid)
-    seen = set(seeds)
-    stack = list(seeds)
-    while stack:
-        current = stack.pop()
-        for child in children.get(current, []):
-            if child not in seen:
-                seen.add(child)
-                stack.append(child)
-    return seen
+        command = parts[2].replace("/", "\\")
+        rows.append((pid, parent, command))
+    root = str(USER_DATA_DIR.resolve().parent).replace("/", "\\")
+    return _collect_browser_pids(rows, root)
 
 
 def _set_tool_chrome(show: bool, still=None) -> int:
     """Ẩn hẳn hoặc hiện lại Chrome của tool. Không tắt trình duyệt."""
+    if sys.platform == "darwin":
+        return _set_tool_chrome_darwin(show, still)
     import ctypes
 
     pids = _tool_browser_pids()
@@ -446,28 +516,7 @@ class V9Window(QMainWindow):
         layout.addWidget(brand)
         layout.addWidget(version)
         layout.addSpacing(12)
-        self._nav_group = QButtonGroup(self)
-        self._nav_group.setExclusive(True)
         self._stack = QStackedWidget()
-        names = (
-            ("Giai Đoạn Inbox", "home"),
-            ("Đăng bài", "play"),
-            ("Lịch sử chạy", "clock"),
-            ("Cấu hình", "sliders"),
-            ("Hồ sơ trình duyệt", "user"),
-            ("Tiện ích", "box"),
-            ("Trợ giúp", "help"),
-        )
-        for index, (name, kind) in enumerate(names):
-            button = QPushButton(name)
-            button.setObjectName("nav")
-            button.setCheckable(True)
-            button.clicked.connect(lambda _checked=False, i=index: self._show_page_index(i))
-            self._nav_group.addButton(button)
-            self._nav_buttons.append((button, kind))
-            layout.addWidget(button)
-            if index == 0:
-                button.setChecked(True)
         layout.addStretch(1)
         self.side_status = QLabel("●  Sẵn sàng")
         self.side_status.setObjectName("sideStatus")
@@ -481,20 +530,6 @@ class V9Window(QMainWindow):
         layout.setSpacing(10)
         layout.addWidget(self._header())
         self._stack.addWidget(self._home())
-        self._stack.addWidget(self._post_page())
-        self._stack.addWidget(self._history_page())
-        self._stack.addWidget(self._config_page())
-        self._stack.addWidget(self._profile_page())
-        self._stack.addWidget(self._tools_page())
-        self._stack.addWidget(self._info_page(
-            "Trợ giúp",
-            "1. Tải shop hoặc dán Link page.\n"
-            "2. Chọn giai đoạn, tốc độ và số luồng.\n"
-            "3. Lấy tên từ Pancake hoặc chạy file Excel.\n"
-            "4. Mỗi luồng là một cửa sổ. Hết tên thì cửa sổ đó tự đóng.\n"
-            "5. Bấm một dòng nhật ký để xem các bước. Dừng giữa chừng sẽ hỏi lưu tên chưa chạy và tên lỗi.\n"
-            "6. Mục Đăng bài mở Meta Business Suite, tải thước phim, ghi mô tả và bấm Đăng.",
-        ))
         layout.addWidget(self._stack, 1)
         return wrap
 
@@ -508,7 +543,7 @@ class V9Window(QMainWindow):
         text = QVBoxLayout()
         title = QLabel("Giai Đoạn Inbox")
         title.setObjectName("title")
-        sub = QLabel("Tự động cập nhật giai đoạn hội thoại trên Meta Business Suite")
+        sub = QLabel("Lấy danh sách khách, rồi set giai đoạn trên Inbox")
         sub.setObjectName("sub")
         self._heading = title
         self._heading_sub = sub
@@ -534,13 +569,46 @@ class V9Window(QMainWindow):
 
     def _home(self) -> QWidget:
         page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        bar = QHBoxLayout()
+        bar.setSpacing(8)
+        self._work_group = QButtonGroup(self)
+        self._work_group.setExclusive(True)
+        self._work_stack = QStackedWidget()
+        for index, label in enumerate(("Lấy danh sách", "Set đủ tiêu chuẩn")):
+            tab = QPushButton(label)
+            tab.setObjectName("sourceTab")
+            tab.setCheckable(True)
+            tab.setChecked(index == 0)
+            tab.clicked.connect(lambda _checked=False, i=index: self._work_stack.setCurrentIndex(i))
+            self._work_group.addButton(tab)
+            bar.addWidget(tab)
+        bar.addStretch(1)
+        layout.addLayout(bar)
+        self._work_stack.addWidget(self._fetch_page())
+        self._work_stack.addWidget(self._set_page())
+        layout.addWidget(self._work_stack, 1)
+        return page
+
+    def _fetch_page(self) -> QWidget:
+        page = QWidget()
         row = QHBoxLayout(page)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(12)
-        right = self._right_column()
-        left = self._left_column()
-        row.addWidget(self._scroll(left), 5)
-        row.addWidget(self._scroll(right), 7)
+        row.addWidget(self._scroll(self._left_column()), 5)
+        row.addWidget(self._scroll(self._filter_column()), 7)
+        return page
+
+    def _set_page(self) -> QWidget:
+        page = QWidget()
+        row = QHBoxLayout(page)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(12)
+        row.addWidget(self._scroll(self._excel_column()), 5)
+        row.addWidget(self._scroll(self._monitor_column()), 7)
+        self._set_excel(str(__import__("app_gui").DEFAULT_EXCEL if __import__("app_gui").DEFAULT_EXCEL.exists() else ""))
         return page
 
     def _scroll(self, widget: QWidget) -> QScrollArea:
@@ -639,19 +707,42 @@ class V9Window(QMainWindow):
         shop_layout.addWidget(self.link_edit)
         layout.addWidget(shop_card)
 
-        source, source_layout = self._card("Nguồn dữ liệu", "box")
-        tabs = QHBoxLayout()
-        self._source_group = QButtonGroup(self)
-        self._source_group.setExclusive(True)
-        for label, checked in (("Pancake", True), ("Từ Excel", False)):
-            tab = QPushButton(label)
-            tab.setObjectName("sourceTab")
-            tab.setCheckable(True)
-            tab.setChecked(checked)
-            self._source_group.addButton(tab)
-            tabs.addWidget(tab)
-        source_layout.addLayout(tabs)
-        banner = QLabel("Lấy tên từ Pancake theo bộ lọc bên phải, hoặc chạy file Excel.")
+        source, source_layout = self._card("Lưu danh sách", "save")
+        banner = QLabel("Lấy tên khách từ Pancake theo bộ lọc bên phải, rồi lưu Excel. Tab này chưa set giai đoạn.")
+        banner.setObjectName("infoBanner")
+        banner.setWordWrap(True)
+        source_layout.addWidget(banner)
+        self._save_btn = QPushButton("Lưu Excel")
+        self._save_btn.setObjectName("primary")
+        self._save_btn.setIcon(make_icon("save", "#FFFFFF"))
+        self._save_btn.clicked.connect(lambda: self._fetch_names())
+        source_layout.addWidget(self._save_btn)
+        self.fetch_state = QLabel("Sẵn sàng")
+        self.fetch_state.setObjectName("progressTitle")
+        self.fetch_count = QLabel("Chưa có file")
+        self.fetch_count.setObjectName("progressMain")
+        self.fetch_detail = QLabel("Chưa lấy danh sách.")
+        self.fetch_detail.setObjectName("muted")
+        self.fetch_detail.setWordWrap(True)
+        self.fetch_bar = QProgressBar()
+        self.fetch_bar.setRange(0, 100)
+        self.fetch_bar.setValue(0)
+        self.fetch_bar.setTextVisible(False)
+        source_layout.addWidget(self.fetch_state)
+        source_layout.addWidget(self.fetch_count)
+        source_layout.addWidget(self.fetch_detail)
+        source_layout.addWidget(self.fetch_bar)
+        layout.addWidget(source)
+        layout.addStretch(1)
+        return column
+
+    def _excel_column(self) -> QWidget:
+        column = QWidget()
+        layout = QVBoxLayout(column)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        source, source_layout = self._card("File và giai đoạn", "box")
+        banner = QLabel("Chọn file đã lưu. Mọi tên trong file được set theo giai đoạn đích bên dưới.")
         banner.setObjectName("infoBanner")
         banner.setWordWrap(True)
         source_layout.addWidget(banner)
@@ -668,29 +759,45 @@ class V9Window(QMainWindow):
         self.excel_meta = QLabel("Chưa chọn file")
         self.excel_meta.setObjectName("muted")
         source_layout.addWidget(self.excel_meta)
-        buttons = QGridLayout()
-        self._fetch_btn = QPushButton("Lấy tên và chạy")
-        self._fetch_btn.setObjectName("primary")
-        self._fetch_btn.setIcon(make_icon("play", "#FFFFFF"))
-        self._fetch_btn.clicked.connect(lambda: self._fetch_and_run())
-        self._save_btn = QPushButton("Chỉ lưu Excel")
-        self._save_btn.setObjectName("primary")
-        self._save_btn.setIcon(make_icon("save", "#FFFFFF"))
-        self._save_btn.clicked.connect(lambda: self._fetch_names())
-        self._run_btn = QPushButton("Chạy file Excel")
+        source_layout.addWidget(self._field("Giai đoạn đích"))
+        self.stage_box = QComboBox()
+        self.stage_box.addItems(STAGES)
+        self.stage_box.setCurrentText("Đủ tiêu chuẩn")
+        self._stage = TextBridge(self, self.stage_box.currentText, self.stage_box.setCurrentText)
+        source_layout.addWidget(self.stage_box)
+        speed_row = QHBoxLayout()
+        speed_row.addWidget(self._field("Tốc độ"))
+        self.speed_box = QComboBox()
+        self.speed_box.addItems(("Thường", "Nhanh"))
+        self._speed = TextBridge(self, self.speed_box.currentText, self.speed_box.setCurrentText)
+        speed_row.addWidget(self.speed_box)
+        speed_row.addWidget(self._field("Số luồng"))
+        self.slot_box = QSpinBox()
+        self.slot_box.setRange(1, 20)
+        self.slot_box.setValue(1)
+        self._slots = TextBridge(self, lambda: str(self.slot_box.value()), self._set_slots)
+        speed_row.addWidget(self.slot_box)
+        self._check_btn = QPushButton("Kiểm tra máy")
+        self._check_btn.setObjectName("secondary")
+        self._check_btn.clicked.connect(lambda: self._check_machine())
+        speed_row.addWidget(self._check_btn)
+        speed_row.addStretch(1)
+        source_layout.addLayout(speed_row)
+        self.machine_label = QLabel("Bấm Kiểm tra máy để xem nên mở bao nhiêu luồng. Số bạn chọn vẫn được chạy.")
+        self.machine_label.setWordWrap(True)
+        self.machine_label.setObjectName("muted")
+        self._machine_text = TextBridge(self, self.machine_label.text, self.machine_label.setText)
+        source_layout.addWidget(self.machine_label)
+        self._run_btn = QPushButton("Chạy set giai đoạn")
         self._run_btn.setObjectName("primary")
         self._run_btn.setIcon(make_icon("play", "#FFFFFF"))
         self._run_btn.clicked.connect(lambda: self._start())
-        buttons.addWidget(self._fetch_btn, 0, 0)
-        buttons.addWidget(self._save_btn, 0, 1)
-        buttons.addWidget(self._run_btn, 1, 0, 1, 2)
-        source_layout.addLayout(buttons)
+        source_layout.addWidget(self._run_btn)
         layout.addWidget(source)
         layout.addStretch(1)
-        self._set_excel(str(__import__("app_gui").DEFAULT_EXCEL if __import__("app_gui").DEFAULT_EXCEL.exists() else ""))
         return column
 
-    def _right_column(self) -> QWidget:
+    def _filter_column(self) -> QWidget:
         column = QWidget()
         layout = QVBoxLayout(column)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -719,11 +826,9 @@ class V9Window(QMainWindow):
         self.start_date.setCalendarPopup(True)
         self.start_date.setDisplayFormat("dd/MM/yyyy")
         self.end_date = QDateEdit()
-        self.end_date.setCalendarPopup(True)
-        self.end_date.setDisplayFormat("dd/MM/yyyy")
         today = datetime.now().date()
-        self.end_date.setDate(today)
-        self.start_date.setDate(today)
+        self._prepare_date(self.start_date, today)
+        self._prepare_date(self.end_date, today)
         self._start_date = TextBridge(
             self, lambda: self.start_date.date().toString("yyyy-MM-dd"), self._set_date(self.start_date)
         )
@@ -735,6 +840,10 @@ class V9Window(QMainWindow):
         top.addWidget(self.end_date)
         top.addStretch(1)
         body.addLayout(top)
+        self.date_hint = QLabel("")
+        self.date_hint.setObjectName("muted")
+        self.date_hint.setWordWrap(True)
+        body.addWidget(self.date_hint)
         checks = QGridLayout()
         self._status_vars = {}
         for index, (code, label) in enumerate(ORDER_STATUSES.items()):
@@ -743,34 +852,6 @@ class V9Window(QMainWindow):
             self._status_vars[code] = Flag(box)
             checks.addWidget(box, index // 4, index % 4)
         body.addLayout(checks)
-        choice = QHBoxLayout()
-        choice.addWidget(self._field("Giai đoạn đích"))
-        self.stage_box = QComboBox()
-        self.stage_box.addItems(STAGES)
-        self._stage = TextBridge(self, self.stage_box.currentText, self.stage_box.setCurrentText)
-        choice.addWidget(self.stage_box)
-        choice.addWidget(self._field("Tốc độ"))
-        self.speed_box = QComboBox()
-        self.speed_box.addItems(("Thường", "Nhanh"))
-        self._speed = TextBridge(self, self.speed_box.currentText, self.speed_box.setCurrentText)
-        choice.addWidget(self.speed_box)
-        choice.addWidget(self._field("Số luồng"))
-        self.slot_box = QSpinBox()
-        self.slot_box.setRange(1, 20)
-        self.slot_box.setValue(1)
-        self._slots = TextBridge(self, lambda: str(self.slot_box.value()), self._set_slots)
-        choice.addWidget(self.slot_box)
-        self._check_btn = QPushButton("Kiểm tra máy")
-        self._check_btn.setObjectName("secondary")
-        self._check_btn.clicked.connect(lambda: self._check_machine())
-        choice.addWidget(self._check_btn)
-        choice.addStretch(1)
-        body.addLayout(choice)
-        self.machine_label = QLabel("Bấm Kiểm tra máy để xem nên mở bao nhiêu luồng. Số bạn chọn vẫn được chạy.")
-        self.machine_label.setWordWrap(True)
-        self.machine_label.setObjectName("muted")
-        self._machine_text = TextBridge(self, self.machine_label.text, self.machine_label.setText)
-        body.addWidget(self.machine_label)
         self._filter_summary = QLabel("")
         self._filter_summary.setWordWrap(True)
         self._filter_summary.setObjectName("muted")
@@ -778,6 +859,15 @@ class V9Window(QMainWindow):
         filter_layout.addWidget(self._filter_body)
         filter_layout.addWidget(self._filter_summary)
         layout.addWidget(filters)
+        layout.addStretch(1)
+        self._toggle_dates()
+        return column
+
+    def _monitor_column(self) -> QWidget:
+        column = QWidget()
+        layout = QVBoxLayout(column)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
 
         progress, progress_layout = self._card("Tiến trình xử lý", "play")
         head = QHBoxLayout()
@@ -875,7 +965,6 @@ class V9Window(QMainWindow):
         self.log_view.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         log_layout.addWidget(self.log_view)
         layout.addWidget(log_card)
-        self._toggle_dates()
         return column
 
     def _stat(self, row: QHBoxLayout, title: str, value: str, name: str, value_name: str) -> QLabel:
@@ -1025,29 +1114,37 @@ class V9Window(QMainWindow):
     def _filter_summary_text(self) -> str:
         picked = [label for code, label in ORDER_STATUSES.items() if self._status_vars[code].get()]
         status = ", ".join(picked) if picked else "chưa chọn trạng thái"
-        return (
-            f"{self.range_box.currentText()} · {status} · {self.stage_box.currentText()} · "
-            f"{self.speed_box.currentText()} · {self.slot_box.value()} luồng"
-        )
+        return f"{self.range_box.currentText()} · {status}"
 
-    def _report_load(self, kind: str, done: int, total: int, count: int) -> None:
+    def _report_load(self, kind: str, done: int, total: int, count: int, customers: int | None = None) -> None:
         done_n = max(int(done or 0), 0)
         total_n = int(total or 0)
+        guests = int(customers or 0)
         if total_n > 0:
             percent = min(100, int(done_n * 100 / total_n))
             if kind == "pancake":
-                text = f"Đang tải Pancake {done_n}/{total_n} trang · {percent}% · {count} đơn"
+                text = f"Đang tải {done_n}/{total_n} trang · {percent}% · {guests} khách · {count} đơn"
             else:
                 text = f"Đang đọc Excel {done_n}/{total_n} dòng · {percent}%"
         elif kind == "pancake":
             percent = 0
-            text = f"Đang tải Pancake · {count} đơn"
+            text = f"Đang tải Pancake · {guests} khách · {count} đơn"
         else:
             percent = 0
             text = f"Đang đọc Excel · {done_n} dòng"
 
         def apply() -> None:
             self.load_label.setText(text)
+            self.fetch_detail.setText(text)
+            self.fetch_state.setText("Đang lấy danh sách" if kind == "pancake" else "Đang đọc file")
+            if kind == "pancake":
+                self.fetch_count.setText(f"{guests} khách của page này")
+            self.side_status.setText(f"●  {text[:72]}")
+            if total_n > 0:
+                self.fetch_bar.setRange(0, 100)
+                self.fetch_bar.setValue(percent)
+            else:
+                self.fetch_bar.setRange(0, 0)
             if self._run_total <= 0:
                 self.progress_ring.setValue(percent)
                 self.progress_bar.setValue(percent)
@@ -1324,15 +1421,40 @@ class V9Window(QMainWindow):
 
         return write
 
+    def _show_saved_count(self, count: int, filename: str = "") -> None:
+        self.fetch_count.setText(f"File có {count} khách")
+        if filename:
+            self.fetch_detail.setText(f"{filename} · {count} khách")
+
+    def _prepare_date(self, widget: QDateEdit, day) -> None:
+        widget.setCalendarPopup(True)
+        widget.setDisplayFormat("dd/MM/yyyy")
+        widget.setMinimumWidth(128)
+        widget.setDate(day)
+        calendar = widget.calendarWidget()
+        calendar.setGridVisible(True)
+        calendar.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
+        calendar.setNavigationBarVisible(True)
+
     def _set_status(self, text: str) -> None:
-        if text.startswith("Đang"):
-            title, side = "Đang chạy...", "Đang chạy"
-        elif text in ("Xong", "Đã dừng", "Sẵn sàng"):
-            title, side = text, text
-        else:
-            title, side = (text if len(text) <= 22 else "Sẵn sàng"), "Sẵn sàng"
-        self.run_state.setText(title)
-        self.side_status.setText(f"●  {side}")
+        clean = (text or "Sẵn sàng").strip()
+        short = clean if len(clean) <= 36 else clean[:34] + "…"
+        self.run_state.setText(short)
+        self.side_status.setText(f"●  {clean[:72]}")
+        if not hasattr(self, "fetch_state"):
+            return
+        self.fetch_state.setText(short)
+        if "không có tên" in clean.casefold():
+            self.fetch_count.setText("0 khách")
+        self.fetch_detail.setText(clean)
+        if clean.startswith("Đang lấy"):
+            self.fetch_bar.setRange(0, 0)
+        elif clean.startswith("Đã lấy") or clean.startswith("File có"):
+            self.fetch_bar.setRange(0, 100)
+            self.fetch_bar.setValue(100)
+        elif clean in {"Sẵn sàng", "Đã hủy", "Không có tên"} or clean.startswith("Lỗi"):
+            self.fetch_bar.setRange(0, 100)
+            self.fetch_bar.setValue(0)
 
     def _log_color(self, kind: str) -> str:
         dark = self._theme == "dark"
@@ -1363,7 +1485,6 @@ class V9Window(QMainWindow):
         self._eye_btn.setIcon(make_icon("eye", action))
         self._save_btn.setIcon(make_icon("save", action))
         self._save_log_btn.setIcon(make_icon("save", action))
-        self._fetch_btn.setIcon(make_icon("play", "#FFFFFF"))
         self._run_btn.setIcon(make_icon("play", "#FFFFFF"))
 
     def _apply_theme(self, mode: str, persist: bool = True) -> None:
@@ -1417,7 +1538,7 @@ class V9Window(QMainWindow):
                 self.after(0, lambda: self._finish_excel_meta(token, "fileError", f"{path.name}: {exc}"))
                 return
             self.after(0, lambda: self._finish_excel_meta(
-                token, "fileReady", f"✓  Đã chọn: {path.name} ({len(rows)} dòng)"
+                token, "fileReady", f"✓  File có {len(rows)} khách · {path.name}"
             ))
 
         __import__("threading").Thread(target=work, daemon=True).start()
@@ -1446,6 +1567,8 @@ class V9Window(QMainWindow):
             return
         self._mark_meta(name, text)
         self.load_label.setText("" if name == "fileError" else text)
+        if name == "fileReady" and hasattr(self, "fetch_count"):
+            self.fetch_count.setText(text.replace("✓  ", ""))
         if name == "fileReady" and self._run_total <= 0:
             self.progress_ring.setValue(100)
             self.progress_bar.setValue(100)
@@ -1460,6 +1583,26 @@ class V9Window(QMainWindow):
         custom = self.range_box.currentText() == "Tùy chọn"
         self.start_date.setEnabled(custom)
         self.end_date.setEnabled(custom)
+        if custom:
+            self.date_hint.setText("Bấm ô Từ hoặc Đến để mở lịch và chọn ngày.")
+            return
+        mode = next((code for label, code in RANGES if label == self.range_box.currentText()), "1m")
+        start, end = _range_dates(mode, "", "")
+        if not start or not end:
+            self.date_hint.setText("Tất cả: lấy không giới hạn ngày.")
+            return
+        self._show_range(start, end)
+        self.date_hint.setText(
+            "Khoảng này tự tính theo mốc đã chọn. Chọn Tùy chọn nếu muốn sửa Từ và Đến."
+        )
+
+    def _show_range(self, start: str, end: str) -> None:
+        self.start_date.blockSignals(True)
+        self.end_date.blockSignals(True)
+        self.start_date.setDate(datetime.strptime(start, "%Y-%m-%d").date())
+        self.end_date.setDate(datetime.strptime(end, "%Y-%m-%d").date())
+        self.start_date.blockSignals(False)
+        self.end_date.blockSignals(False)
 
     def _selected_page(self) -> dict | None:
         shop = self._selected_shop()
@@ -1492,9 +1635,10 @@ class V9Window(QMainWindow):
 
     def _busy(self, running: bool) -> None:
         for widget in (
-            self._run_btn, self._shops_btn, self._fetch_btn, self._save_btn,
+            self._run_btn, self._shops_btn, self._save_btn,
             self._check_btn, self.shop_box, self.page_box,
             self.link_edit, self.speed_box, self.slot_box, self.range_box, self.stage_box,
+            self.start_date, self.end_date,
         ):
             widget.setEnabled(not running)
         self._stop_btn.setEnabled(running)
@@ -1873,4 +2017,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    import multiprocessing
+
+    multiprocessing.freeze_support()
     main()

@@ -1,0 +1,8 @@
+Cách dùng trên máy Mac
+
+1. Giải nén và mở GiaiDoanInbox.app. Bản chip M dành cho Mac M1 trở đi. Bản Intel dành cho Mac chip Intel.
+2. Lần đầu macOS chặn app tải từ mạng. Chuột phải vào app, chọn Open, rồi Open lần nữa.
+3. Máy cần cài Google Chrome và có internet. Đăng nhập Facebook bằng tay một lần trên cửa sổ Chrome của tool.
+4. Phiên đăng nhập nằm trong thư mục browser_data cạnh file app. Không gửi thư mục đó cho máy khác.
+5. API key Pancake nhập trên máy đang dùng. Key nằm trong Keychain, không nằm trong file gửi.
+6. Nút Ẩn Chrome cần cho phép app điều khiển System Events trong Cài đặt > Quyền riêng tư.

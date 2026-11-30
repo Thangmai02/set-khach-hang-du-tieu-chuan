@@ -35,6 +35,8 @@ def machine_slots() -> tuple[int, str]:
 
 
 def _available_ram_mb() -> int:
+    if sys.platform == "darwin":
+        return _darwin_available_ram_mb()
     class _MemoryStatus(ctypes.Structure):
         _fields_ = [
             ("dwLength", ctypes.c_ulong),
@@ -53,6 +55,24 @@ def _available_ram_mb() -> int:
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
         return 4096
     return int(status.ullAvailPhys // (1024 * 1024))
+
+
+def _darwin_available_ram_mb() -> int:
+    import subprocess
+
+    try:
+        page = subprocess.run(["pagesize"], capture_output=True, text=True, check=False)
+        page_size = int((page.stdout or "4096").strip())
+        vm = subprocess.run(["vm_stat"], capture_output=True, text=True, check=False)
+        free_pages = 0
+        for line in vm.stdout.splitlines():
+            if line.startswith(("Pages free", "Pages inactive", "Pages speculative")):
+                free_pages += int(line.split(":")[1].strip().rstrip("."))
+        if free_pages <= 0:
+            return 8192
+        return int(free_pages * page_size // (1024 * 1024))
+    except (OSError, ValueError):
+        return 8192
 
 
 class _LineWriter:
