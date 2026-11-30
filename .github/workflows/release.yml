@@ -6,6 +6,9 @@ on:
       - "v*"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -23,8 +26,8 @@ jobs:
         shell: pwsh
         run: tar -a -c -f GiaiDoanInbox-Windows.zip -C dist GiaiDoanInbox
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
+          tag_name: v2026.11.30
           files: GiaiDoanInbox-Windows.zip
 
   mac-m:
@@ -48,8 +51,8 @@ jobs:
           cp Cach-dung-mac.txt release/GiaiDoanInbox-Mac/Cach-dung.txt
           ditto -c -k --keepParent release/GiaiDoanInbox-Mac GiaiDoanInbox-Mac-M.zip
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
+          tag_name: v2026.11.30
           files: GiaiDoanInbox-Mac-M.zip
 
   mac-intel:
@@ -77,6 +80,6 @@ jobs:
           cp Cach-dung-mac.txt release/GiaiDoanInbox-Mac/Cach-dung.txt
           ditto -c -k --keepParent release/GiaiDoanInbox-Mac GiaiDoanInbox-Mac-Intel.zip
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
+          tag_name: v2026.11.30
           files: GiaiDoanInbox-Mac-Intel.zip
